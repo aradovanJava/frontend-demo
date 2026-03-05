@@ -1,30 +1,27 @@
 package com.example.demo;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import hr.algebra.dujmovic.confapp.model.Hardware;
-import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Scene;
-import javafx.scene.control.Label;
-
-import java.io.IOException;
-import java.net.URL;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.ResourceBundle;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
+import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.PropertyValueFactory;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.web.client.RestTemplate;
+
+import java.net.URI;
+import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Arrays;
+import java.util.List;
+import java.util.ResourceBundle;
 
 public class HelloController implements Initializable {
+
     @FXML
     private Label welcomeText;
 
@@ -41,38 +38,42 @@ public class HelloController implements Initializable {
     protected void onHelloButtonClick() {
         welcomeText.setText("Welcome to JavaFX Application!");
 
-        List<HttpMessageConverter<?>> messageConverters = new ArrayList<>();
-        MappingJackson2HttpMessageConverter converter =
-                new MappingJackson2HttpMessageConverter();
-        List<MediaType> mediaTypes = new ArrayList<>();
-        mediaTypes.add(MediaType.ALL);
-        converter.setSupportedMediaTypes(mediaTypes);
-        messageConverters.add(converter);
+        try {
+            HttpClient client = HttpClient.newHttpClient();
 
-        RestTemplate restTemplate = new RestTemplate();
-        restTemplate.setMessageConverters(messageConverters);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:8081/hardware"))
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
 
-        String restEndpointUrl = "http://localhost:8081/hardware";
+            HttpResponse<String> response =
+                    client.send(request, HttpResponse.BodyHandlers.ofString());
 
-        ResponseEntity<Hardware[]> hardwareArrayResponse =
-                restTemplate.getForEntity(restEndpointUrl, Hardware[].class);
+            ObjectMapper objectMapper = new ObjectMapper();
+            Hardware[] hardwareArray =
+                    objectMapper.readValue(response.body(), Hardware[].class);
 
-        for(Hardware hardware : hardwareArrayResponse.getBody()) {
-            System.out.println("Hardware name: " + hardware.getName());
-            System.out.println("Hardware type: " + hardware.getPrice());
+            for (Hardware hardware : hardwareArray) {
+                System.out.println("Hardware name: " + hardware.getName());
+                System.out.println("Hardware price: " + hardware.getPrice());
+            }
+
+            List<Hardware> hardwares = Arrays.asList(hardwareArray);
+            ObservableList<Hardware> hardwareList =
+                    FXCollections.observableArrayList(hardwares);
+
+            hardwareTable.setItems(hardwareList);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            welcomeText.setText("Error fetching hardware data!");
         }
-
-        ObservableList<Hardware> hardwareList = FXCollections.observableArrayList();
-        Hardware[] hardwareArray = hardwareArrayResponse.getBody();
-        List<Hardware> hardwares = Arrays.asList(hardwareArray);
-        hardwareList.addAll(hardwares);
-
-        hardwareTable.setItems(hardwareList);
     }
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
-        nameColumn.setCellValueFactory(new PropertyValueFactory<Hardware, String>("name"));
-        priceColumn.setCellValueFactory(new PropertyValueFactory<Hardware, String>("price"));
+        nameColumn.setCellValueFactory(new PropertyValueFactory<>("name"));
+        priceColumn.setCellValueFactory(new PropertyValueFactory<>("price"));
     }
 }
